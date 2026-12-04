@@ -149,8 +149,8 @@ def main() -> None:
         metavar="MODEL",
         help=(
             "Limit to one or more models (repeatable). "
-            f"Default suite has {len(MODELS)} models — edit "
-            "llm_connections.backfill.MODELS to change it."
+            "Default suite comes from models.json when DATA_BUCKET is set, "
+            f"else the in-code MODELS list ({len(MODELS)} models)."
         ),
     )
     backfill_parser.set_defaults(func=cmd_backfill)
@@ -167,7 +167,8 @@ def main() -> None:
         metavar="MODEL",
         help=(
             "Limit to one or more models (repeatable). "
-            f"Default suite has {len(MODELS)} models."
+            "Default suite comes from models.json when DATA_BUCKET is set, "
+            f"else the in-code MODELS list ({len(MODELS)} models)."
         ),
     )
     nightly_parser.set_defaults(func=cmd_nightly)

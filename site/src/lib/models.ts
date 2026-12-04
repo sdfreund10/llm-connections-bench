@@ -6,9 +6,9 @@ export const MODEL_QUERY_PARAM = "models";
  * One representative each from OpenAI, Anthropic, and Google.
  */
 export const DEFAULT_MODELS = [
-  "openai/gpt-4.1",
-  "anthropic/claude-haiku-4.5",
-  "google/gemini-3.7-flash",
+  "openai/gpt-5.6-sol",
+  "anthropic/claude-sonnet-5.5",
+  "google/gemini-3.8-flash",
 ] as const;
 
 export function parseModelsParam(search: string): string[] | null {

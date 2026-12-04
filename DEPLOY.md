@@ -8,7 +8,7 @@ Local development does **not** use GCS. Leave `DATA_BUCKET` unset and use `data/
 
 | Piece | Name / notes |
 |-------|----------------|
-| Data bucket | `connections-bench-data-prod` (private) — `games.json`, `connections.json` |
+| Data bucket | `connections-bench-data-prod` (private) — `games.json`, `connections.json`, `models.json` (pull-only) |
 | Site bucket | `connections-bench-assets-prod` (private) — Astro `dist/` behind HTTPS LB + Cloud CDN |
 | Nightly worker | Cloud Run **Job** running [`scripts/nightly_cloud.sh`](scripts/nightly_cloud.sh) |
 | Site (code) deploys | GitHub Action [`.github/workflows/deploy-site.yml`](.github/workflows/deploy-site.yml) |
@@ -55,7 +55,46 @@ export DATA_BUCKET=connections-bench-data-prod
 ./scripts/sync_data.sh push
 ```
 
-[`scripts/sync_data.sh`](scripts/sync_data.sh) copies `games.json` and `connections.json` between local `data/` and the bucket. `pull` downloads; `push` uploads. If `DATA_BUCKET` is unset, both no-op (local mode).
+[`scripts/sync_data.sh`](scripts/sync_data.sh) copies `games.json` and `connections.json` between local `data/` and the bucket (`pull` / `push`). It also pulls `models.json` best-effort and never pushes it (see below). If `DATA_BUCKET` is unset, both no-op (local mode).
+
+### Active model suite (`models.json`)
+
+Nightly and backfill read the active OpenRouter model list from `gs://$DATA_BUCKET/models.json` when `DATA_BUCKET` is set. Editing that object changes the next run without rebuilding the Job image. The CLI `--model` flag still overrides the file.
+
+**Deploy order:** ship an image that knows about `models.json` first, then seed the object. Older images ignore the file and never push it, so seeding early is safe but has no effect until the new image runs.
+
+**Schema** (see [`scripts/models.example.json`](scripts/models.example.json)):
+
+```json
+{
+  "models": [
+    {"id": "openai/gpt-5.6-sol", "note": "optional hand note"},
+    {"id": "anthropic/claude-sonnet-5.5"}
+  ]
+}
+```
+
+`models` must be a non-empty array. Each entry needs a non-empty `id` in `vendor/name` form; `note` is optional. Duplicate ids are invalid.
+
+**Seed / edit:**
+
+```bash
+export DATA_BUCKET=connections-bench-data-prod
+# First seed from the committed example (matches the in-code MODELS fallback)
+gcloud storage cp scripts/models.example.json "gs://${DATA_BUCKET}/models.json"
+# Later edits: change a local copy, then
+gcloud storage cp models.json "gs://${DATA_BUCKET}/models.json"
+```
+
+Or edit the object in the Cloud Console. Sync behavior:
+
+- `sync_data.sh pull` downloads `models.json` best-effort. A missing or failed pull prints a warning, removes any stale local copy, and continues; the Job falls back to the in-code `MODELS` list in [`src/llm_connections/backfill.py`](src/llm_connections/backfill.py).
+- `sync_data.sh push` never uploads `models.json`, so a mid-run edit in the bucket is not overwritten.
+- Missing, unreadable, or invalid JSON is a soft error (log + Sentry) and the run continues on `MODELS`.
+
+At startup the Job logs each active id and an estimated dollars-per-day from completed `total_cost` averages in `games.json`. Models with no history show as `unknown`. If the known sum exceeds **$0.25/day** or the list has more than **15** models, it logs a warning and sends a Sentry warning (`stage=suite_budget`) but still runs.
+
+Removing a model from `models.json` stops new nightly runs for that id. Existing rows in `games.json` stay on the site as historical results.
 
 ---
 
