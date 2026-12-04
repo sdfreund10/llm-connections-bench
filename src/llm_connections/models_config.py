@@ -57,7 +57,7 @@ def resolve_suite(explicit: list[str] | None = None) -> list[str]:
     except json.JSONDecodeError as exc:
         _report_config_failure(f"{MODELS_FILE} is not valid JSON: {exc}")
         return list(MODELS)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         _report_config_failure(str(exc))
         return list(MODELS)
     except OSError as exc:
@@ -143,18 +143,22 @@ def average_cost_by_model(log_path: Path | None = None) -> dict[str, float]:
 
 def _parse_models_file(data: Any) -> list[str]:
     if not isinstance(data, dict):
-        raise ValueError(f"{MODELS_FILE} root must be an object")
+        raise TypeError(f"{MODELS_FILE} root must be an object")
     models = data.get("models")
-    if not isinstance(models, list) or not models:
+    if not isinstance(models, list):
+        raise TypeError(f"{MODELS_FILE} models must be an array")
+    if not models:
         raise ValueError(f"{MODELS_FILE} must have a non-empty models array")
 
     ids: list[str] = []
     seen: set[str] = set()
     for i, entry in enumerate(models):
         if not isinstance(entry, dict):
-            raise ValueError(f"{MODELS_FILE} models[{i}] must be an object")
+            raise TypeError(f"{MODELS_FILE} models[{i}] must be an object")
         model_id = entry.get("id")
-        if not isinstance(model_id, str) or not model_id.strip():
+        if not isinstance(model_id, str):
+            raise TypeError(f"{MODELS_FILE} models[{i}].id must be a string")
+        if not model_id.strip():
             raise ValueError(f"{MODELS_FILE} models[{i}].id must be a non-empty string")
         model_id = model_id.strip()
         if "/" not in model_id:
@@ -163,7 +167,7 @@ def _parse_models_file(data: Any) -> list[str]:
             )
         note = entry.get("note")
         if note is not None and not isinstance(note, str):
-            raise ValueError(f"{MODELS_FILE} models[{i}].note must be a string when set")
+            raise TypeError(f"{MODELS_FILE} models[{i}].note must be a string when set")
         if model_id in seen:
             raise ValueError(f"{MODELS_FILE} has duplicate id {model_id!r}")
         seen.add(model_id)
