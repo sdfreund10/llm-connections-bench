@@ -1,3 +1,4 @@
+import os
 import re
 import shlex
 from pathlib import Path, PurePosixPath
@@ -73,12 +74,17 @@ def _dockerfile_copy_files() -> list[str]:
                 if not _is_dockerignored(rel, ignore_patterns):
                     copied.add(rel)
             elif src_path.is_dir():
-                for child in src_path.rglob("*"):
-                    if not child.is_file():
-                        continue
-                    rel = child.relative_to(ROOT).as_posix()
-                    if not _is_dockerignored(rel, ignore_patterns):
-                        copied.add(rel)
+                for dirpath, dirnames, filenames in os.walk(src_path):
+                    dir_rel = Path(dirpath).relative_to(ROOT).as_posix()
+                    dirnames[:] = [
+                        d
+                        for d in dirnames
+                        if not _is_dockerignored(f"{dir_rel}/{d}", ignore_patterns)
+                    ]
+                    for name in filenames:
+                        rel = f"{dir_rel}/{name}"
+                        if not _is_dockerignored(rel, ignore_patterns):
+                            copied.add(rel)
 
     return sorted(copied)
 
