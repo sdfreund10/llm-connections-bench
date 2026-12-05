@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from llm_connections.applog import event
 from llm_connections.engine import run_game
 from llm_connections.log import GameAlreadyCompletedError, has_completed_entry
-from llm_connections.models_config import log_suite_estimate, resolve_suite
+from llm_connections.models_config import resolve_suite
 from llm_connections.telemetry import capture_run_failure
 
 DEFAULT_START = date(2026, 8, 15)
@@ -73,7 +73,6 @@ def run_backfill(
         raise ValueError("end date must be on or after start date")
 
     suite = resolve_suite(models)
-    log_suite_estimate(suite, stage="backfill")
     ran = skipped = failed = 0
 
     for model in suite:

@@ -92,8 +92,6 @@ Or edit the object in the Cloud Console. Sync behavior:
 - `sync_data.sh push` never uploads `models.json`, so a mid-run edit in the bucket is not overwritten.
 - Missing, unreadable, or invalid JSON is a soft error (log + Sentry) and the run continues on `MODELS`.
 
-At startup the Job logs each active id and an estimated dollars-per-day from completed `total_cost` averages in `games.json`. Models with no history show as `unknown`. If the known sum exceeds **$0.25/day** or the list has more than **15** models, it logs a warning and sends a Sentry warning (`stage=suite_budget`) but still runs.
-
 Removing a model from `models.json` stops new nightly runs for that id. Existing rows in `games.json` stay on the site as historical results.
 
 ---

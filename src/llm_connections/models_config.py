@@ -10,14 +10,9 @@ from typing import Any
 
 from llm_connections import log as game_log
 from llm_connections.applog import event
-from llm_connections.telemetry import (
-    capture_models_config_failure,
-    capture_suite_budget_warning,
-)
+from llm_connections.telemetry import capture_models_config_failure
 
 MODELS_FILE = "models.json"
-DAILY_BUDGET_USD = 0.25
-MAX_SUITE_SIZE = 15
 
 
 def models_path() -> Path:
@@ -25,13 +20,6 @@ def models_path() -> Path:
     if data_dir:
         return Path(data_dir) / MODELS_FILE
     return Path(game_log.DATA_DIR) / MODELS_FILE
-
-
-def games_log_path() -> Path:
-    data_dir = os.environ.get("DATA_DIR")
-    if data_dir:
-        return Path(data_dir) / "games.json"
-    return Path(game_log.LOG_FILE)
 
 
 def resolve_suite(explicit: list[str] | None = None) -> list[str]:
@@ -61,82 +49,6 @@ def resolve_suite(explicit: list[str] | None = None) -> list[str]:
     except OSError as exc:
         _report_config_failure(f"unable to read {MODELS_FILE}: {exc}")
         return list(MODELS)
-
-
-def log_suite_estimate(suite: list[str], *, stage: str) -> None:
-    """Log active model ids and estimated daily cost; warn if over budget."""
-    averages = average_cost_by_model()
-    known_total = 0.0
-    unknown: list[str] = []
-    parts: list[str] = []
-    for model in suite:
-        avg = averages.get(model)
-        if avg is None:
-            unknown.append(model)
-            parts.append(f"{model}=unknown")
-        else:
-            known_total += avg
-            parts.append(f"{model}=${avg:.4f}")
-
-    over_budget = known_total > DAILY_BUDGET_USD
-    over_length = len(suite) > MAX_SUITE_SIZE
-    level = logging.WARNING if over_budget or over_length else logging.INFO
-    message = (
-        f"suite estimate models={len(suite)} "
-        f"known_daily=${known_total:.4f} "
-        f"unknown={len(unknown)} "
-        f"[{', '.join(parts)}]"
-    )
-    if over_budget or over_length:
-        triggers: list[str] = []
-        if over_budget:
-            triggers.append(f"over ${DAILY_BUDGET_USD:.2f}/day")
-        if over_length:
-            triggers.append(f"over {MAX_SUITE_SIZE} models")
-        message = f"suite budget warning ({', '.join(triggers)}): {message}"
-        capture_suite_budget_warning(
-            model_count=len(suite),
-            estimated_daily=known_total,
-            over_budget=over_budget,
-            over_length=over_length,
-        )
-
-    event(message, stage=stage, status="running", level=level)
-
-
-def average_cost_by_model(log_path: Path | None = None) -> dict[str, float]:
-    """Average total_cost per model over completed runs in games.json."""
-    path = log_path or games_log_path()
-    if not path.exists() or path.stat().st_size == 0:
-        return {}
-
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-    if not isinstance(data, dict):
-        return {}
-
-    totals: dict[str, list[float]] = {}
-    for day in data.values():
-        if not isinstance(day, dict):
-            continue
-        for model, run in day.items():
-            if not isinstance(run, dict):
-                continue
-            if run.get("status") != "completed":
-                continue
-            cost = run.get("total_cost")
-            if not isinstance(cost, (int, float)):
-                continue
-            totals.setdefault(model, []).append(float(cost))
-
-    return {
-        model: sum(costs) / len(costs)
-        for model, costs in totals.items()
-        if costs
-    }
 
 
 def _parse_models_file(data: Any) -> list[str]:

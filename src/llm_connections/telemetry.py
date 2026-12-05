@@ -91,43 +91,6 @@ def capture_models_config_failure(reason: str) -> None:
         )
 
 
-def capture_suite_budget_warning(
-    *,
-    model_count: int,
-    estimated_daily: float,
-    over_budget: bool,
-    over_length: bool,
-) -> None:
-    """Advisory warning when the active suite exceeds cost or length caps."""
-    if not _dsn_configured():
-        return
-    triggers: list[str] = []
-    if over_budget:
-        triggers.append("cost")
-    if over_length:
-        triggers.append("length")
-    trigger = "+".join(triggers) or "unknown"
-    with sentry_sdk.new_scope() as scope:
-        scope.set_tag("stage", "suite_budget")
-        scope.set_tag("suite_budget_trigger", trigger)
-        scope.set_context(
-            "suite_budget",
-            {
-                "model_count": model_count,
-                "estimated_daily": estimated_daily,
-                "over_budget": over_budget,
-                "over_length": over_length,
-            },
-        )
-        sentry_sdk.capture_message(
-            (
-                f"suite budget warning trigger={trigger} "
-                f"models={model_count} known_daily=${estimated_daily:.4f}"
-            ),
-            level="warning",
-        )
-
-
 def record_game(func):
     """Wrap ``run_game`` in a Sentry performance transaction when DSN is set."""
 

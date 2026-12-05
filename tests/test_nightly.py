@@ -91,7 +91,6 @@ class TestRunNightly:
                 "llm_connections.nightly._get_date_range",
                 return_value=(date(2026, 9, 1), date(2026, 9, 2)),
             ),
-            patch("llm_connections.nightly.log_suite_estimate"),
             patch(
                 "llm_connections.nightly._run_game_for_date",
                 side_effect=["done", "failed", "skipped", "failed"],
@@ -121,7 +120,6 @@ class TestRunNightly:
                 "llm_connections.nightly.resolve_suite",
                 return_value=["default-a"],
             ),
-            patch("llm_connections.nightly.log_suite_estimate"),
             patch(
                 "llm_connections.nightly._run_game_for_date",
                 return_value="done",

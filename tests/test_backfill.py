@@ -29,7 +29,6 @@ class TestRunBackfill:
 
         with (
             patch("llm_connections.backfill.has_completed_entry", side_effect=has_completed),
-            patch("llm_connections.backfill.log_suite_estimate"),
             patch("llm_connections.backfill.run_game", side_effect=run_game) as run,
             patch("llm_connections.backfill.capture_run_failure") as capture,
         ):
@@ -51,7 +50,6 @@ class TestRunBackfill:
         applog.configure_logging(force=True)
         with (
             patch("llm_connections.backfill.has_completed_entry", return_value=False),
-            patch("llm_connections.backfill.log_suite_estimate"),
             patch(
                 "llm_connections.backfill.run_game",
                 side_effect=GameAlreadyCompletedError("done"),
@@ -76,7 +74,6 @@ class TestRunBackfill:
                 "llm_connections.backfill.resolve_suite",
                 return_value=["a", "b"],
             ),
-            patch("llm_connections.backfill.log_suite_estimate"),
             patch("llm_connections.backfill.run_game") as run,
         ):
             run_backfill(
