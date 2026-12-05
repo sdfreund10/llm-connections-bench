@@ -24,4 +24,4 @@ Rebuild the site after new CLI runs to publish updated results.
 
 ## Deploy
 
-Cloud deploy (GCS buckets, Cloud Run Job, GitHub Actions, CDN/DNS) is documented in [DEPLOY.md](DEPLOY.md).
+Cloud deploy (GCS data, Cloud Run Job, GitHub Actions, Cloudflare Pages) is documented in [DEPLOY.md](DEPLOY.md).

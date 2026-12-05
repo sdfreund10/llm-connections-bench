@@ -27,7 +27,7 @@ RUN cd site && npm ci
 COPY site ./site
 COPY scripts ./scripts
 
-RUN chmod +x scripts/sync_data.sh scripts/nightly_cloud.sh
+RUN chmod +x scripts/sync_data.sh scripts/nightly_cloud.sh scripts/publish_site.sh
 
 ENV PATH="/app/.venv/bin:$PATH"
 ENV DATA_DIR=/app/data
