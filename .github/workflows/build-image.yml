@@ -13,6 +13,7 @@ on:
       - "uv.lock"
       - "site/package.json"
       - "site/package-lock.json"
+      - "site/wrangler.toml"
   workflow_dispatch:
 
 permissions:
