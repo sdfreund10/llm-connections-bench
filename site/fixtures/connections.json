@@ -1,0 +1,54 @@
+[
+  {
+    "id": 1001,
+    "date": "2026-09-01",
+    "answers": [
+      {
+        "level": 0,
+        "group": "WET WEATHER",
+        "members": ["HAIL", "RAIN", "SLEET", "SNOW"]
+      },
+      {
+        "level": 1,
+        "group": "NBA TEAMS",
+        "members": ["BUCKS", "HEAT", "JAZZ", "NETS"]
+      },
+      {
+        "level": 2,
+        "group": "KEYBOARD KEYS",
+        "members": ["OPTION", "RETURN", "SHIFT", "TAB"]
+      },
+      {
+        "level": 3,
+        "group": "PALINDROMES",
+        "members": ["KAYAK", "LEVEL", "MOM", "RACECAR"]
+      }
+    ]
+  },
+  {
+    "id": 1002,
+    "date": "2026-09-02",
+    "answers": [
+      {
+        "level": 0,
+        "group": "PRIMARY COLORS",
+        "members": ["BLUE", "GREEN", "RED", "YELLOW"]
+      },
+      {
+        "level": 1,
+        "group": "CARD SUITS",
+        "members": ["CLUB", "DIAMOND", "HEART", "SPADE"]
+      },
+      {
+        "level": 2,
+        "group": "PLANETS",
+        "members": ["MARS", "SATURN", "URANUS", "VENUS"]
+      },
+      {
+        "level": 3,
+        "group": "CHESS PIECES",
+        "members": ["BISHOP", "KING", "KNIGHT", "ROOK"]
+      }
+    ]
+  }
+]
