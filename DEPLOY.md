@@ -263,7 +263,7 @@ Entrypoint in the image: [`scripts/nightly_cloud.sh`](scripts/nightly_cloud.sh)
 - Env: `DATA_BUCKET`, `CF_PAGES_PROJECT` (optional `NIGHTLY_TZ`, e.g. `America/New_York`; optional `SENTRY_ENVIRONMENT=production`, `SENTRY_RELEASE=<image tag>`)
 - Secret env: `OPENROUTER_API_KEY` ← `openrouter-api-key`; `SENTRY_DSN` ← `sentry-dsn`; `CLOUDFLARE_API_TOKEN` ← `cloudflare-api-token`; `CLOUDFLARE_ACCOUNT_ID` ← `cloudflare-account-id`
 - Timeout: long enough for the full model suite (up to 24h)
-- Memory/CPU: start around 2 GiB / 2 vCPU
+- Memory/CPU: start around **4 GiB** / 2 vCPU (Astro build + Wrangler publish peak higher than the suite alone; 2 GiB OOMs on publish)
 
 ### Optional CLI create (annotated)
 
@@ -307,7 +307,7 @@ gcloud run jobs create llm-connections-nightly \
   --set-secrets="OPENROUTER_API_KEY=openrouter-api-key:latest,SENTRY_DSN=sentry-dsn:latest,CLOUDFLARE_API_TOKEN=cloudflare-api-token:latest,CLOUDFLARE_ACCOUNT_ID=cloudflare-account-id:latest" \
   --task-timeout=24h \
   --max-retries=0 \
-  --memory=2Gi \
+  --memory=4Gi \
   --cpu=2
 ```
 
@@ -374,8 +374,8 @@ Wire those into GitHub `prod` secrets and Secret Manager (§4 / §6). Set `CF_PA
 ### Custom domain
 
 1. Pages project → **Custom domains** → add `connections-bench.sfreund.tools`
-2. At your DNS host (or Cloudflare DNS), create the records Cloudflare shows (usually a CNAME to `*.pages.dev`)
-3. Wait for HTTPS to become active
+2. At your DNS host, **replace** the old LB `A`/`AAAA` records with the CNAME (or other records) Cloudflare shows — they cannot coexist on the same name
+3. Wait for HTTPS on Pages to become active (keep the GCP LB/bucket online until this succeeds, in case you need to roll DNS back)
 
 ### Manual site upload (smoke test)
 
@@ -389,7 +389,7 @@ export CLOUDFLARE_ACCOUNT_ID=…
 
 ### Tear down the old GCS site host (after cutover)
 
-Once Pages serves the custom domain successfully, delete or disable the previous GCP site path to stop billing: assets bucket `connections-bench-assets-prod`, HTTPS load balancer / backend bucket, Cloud CDN, and related DNS A/AAAA records pointing at the LB. Data bucket stays.
+Once Pages HTTPS works on the custom domain, delete or disable the previous GCP site path to stop billing: assets bucket `connections-bench-assets-prod`, HTTPS load balancer / backend bucket, and Cloud CDN. Data bucket stays. DNS should already point at Pages from the custom-domain step above.
 
 ---
 
@@ -447,6 +447,16 @@ Path filters. Only changing workflow YAML (or unrelated paths) skips them. Use *
 ### Nightly Job: data looks stale or site didn’t update
 
 Check Job logs for which step failed (pull, nightly, push, npm build, publish). A crash after models run but before push leaves GCS on the previous snapshot; the next successful run continues from that.
+
+### Nightly Job: OOM / exit 137 during Wrangler publish
+
+Astro + Wrangler need more headroom than the model suite alone. Bump the Job to at least **4 GiB**, rebuild the image so Wrangler is baked in (avoids a runtime `npx` download), and re-run:
+
+```bash
+gcloud run jobs update llm-connections-nightly \
+  --region=us-central1 \
+  --memory=4Gi
+```
 
 ---
 

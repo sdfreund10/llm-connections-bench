@@ -24,6 +24,9 @@ RUN uv sync --frozen --no-dev
 COPY site/package.json site/package-lock.json ./site/
 RUN cd site && npm ci
 
+# Bake Wrangler so nightly publish does not npx-download it at runtime (OOM on 2Gi Jobs).
+RUN npm install -g wrangler@4
+
 COPY site ./site
 COPY scripts ./scripts
 

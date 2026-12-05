@@ -14,8 +14,15 @@ if [[ ! -d "$DIST" ]]; then
   exit 1
 fi
 
+if command -v wrangler >/dev/null 2>&1; then
+  WRANGLER=(wrangler)
+else
+  # Local / Actions fallback when wrangler is not image-baked.
+  WRANGLER=(npx --yes wrangler@4)
+fi
+
 echo "Publishing $DIST → Cloudflare Pages project ${CF_PAGES_PROJECT}"
-npx --yes wrangler@4 pages deploy "$DIST" \
+"${WRANGLER[@]}" pages deploy "$DIST" \
   --project-name="$CF_PAGES_PROJECT" \
   --branch=main \
   --commit-dirty=true
