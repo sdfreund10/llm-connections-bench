@@ -26,7 +26,7 @@ def _load_log() -> dict[str, Any]:
     path = _log_path()
     if not path.exists() or path.stat().st_size == 0:
         return {}
-    with open(path, "r") as f:
+    with open(path) as f:
         return json.load(f)
 
 

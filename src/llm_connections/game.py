@@ -1,4 +1,3 @@
-# Pull connections history from https://github.com/Eyefyre/NYT-Connections-Answers and save it locally
 import json
 import os
 from datetime import UTC, date, datetime, timedelta
@@ -11,9 +10,6 @@ from llm_connections.applog import event
 CONNECTIONS_URL = "https://github.com/Eyefyre/NYT-Connections-Answers/raw/main/connections.json"
 DATA_DIR = os.getenv("DATA_DIR", os.path.join(os.path.dirname(__file__), "..", "..", "data"))
 CONNECTIONS_FILE = os.path.join(DATA_DIR, "connections.json")
-
-class FileNotFoundError(Exception):
-    """Raised when the connections file is not found."""
 
 def _file_exists():
     file_path = Path(CONNECTIONS_FILE)
@@ -44,7 +40,7 @@ def download_connections():
 def most_recent_date():
     if not _file_exists():
         return None
-    with open(CONNECTIONS_FILE, "r") as f:
+    with open(CONNECTIONS_FILE) as f:
         entries = json.load(f)
         if len(entries) == 0:
             return None
@@ -110,11 +106,7 @@ class Game:
     def solved_groups(self):
         return [group for group in self.groups if group.solved]
 
-    # Raises on invalid guess
-    # Returns solved Group if the guess is correct
-    # Otherwise returns None
-    # TODO: Handle 1-away guesses
-    def check_guess(self, guess: list[str]):
+    def check_guess(self, guess: list[str]) -> Group | None:
         if self.mistakes > 3:
             raise InvalidGuessError("You have made too many mistakes. You lose.")
 
@@ -133,7 +125,6 @@ class Game:
         if len(guess) != 4 or len(guess) != len(set(guess)):
             raise InvalidGuessError("Guess must be 4 unique entries")
 
-        # validate each guess is a valid entry
         invalid_entries = []
         for entry in guess:
             if entry not in self.all_entries():
@@ -142,17 +133,14 @@ class Game:
         if len(invalid_entries) > 0:
             raise InvalidGuessError(f"Invalid entries: {invalid_entries}")
 
-        # validate none of the guessed entries are already solved
         solved_entries = []
         for entry in guess:
             if entry in self.solved_entries():
                 solved_entries.append(entry)
 
-
         if len(solved_entries) > 0:
             raise InvalidGuessError(f"Entry already used in a solved group: {solved_entries}")
 
-        # Validate the guess is not a duplicate of a previous guess
         if set(guess) in self.guesses:
             raise InvalidGuessError(f"Duplicate guess: {guess}")
 
@@ -160,11 +148,11 @@ class Game:
         return True
 
     @classmethod
-    def load_all(clas):
+    def load_all(cls):
         if not _file_exists():
             raise FileNotFoundError(f"Connections file not found at {CONNECTIONS_FILE}")
 
-        with open(CONNECTIONS_FILE, "r") as f:
+        with open(CONNECTIONS_FILE) as f:
             entries = json.load(f)
             games = []
             for entry in entries:

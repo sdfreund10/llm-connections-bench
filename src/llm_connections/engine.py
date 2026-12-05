@@ -34,15 +34,6 @@ def _serialize_game(game: Game) -> str:
     serialized += f"Uncategorized: {game.unsolved_entries()}\n"
     return serialized
 
-# Models confirmed to work. More may worl, but are untested.
-SUPPORTED_MODELS = [
-    "openai/gpt-4.1",
-    "anthropic/claude-haiku-4.5",
-    "openai/gpt-4.1-mini",
-    "google/gemini-3.7-flash",
-]
-
-# Maybe this should all be stored on the actual Game class? Whatever its fine for now.
 class GameMetadata:
     def __init__(self):
         self.llm_wait_s = 0.0
@@ -78,7 +69,6 @@ class LLMResponseError(Exception):
 def run_game(date: datetime.date, model='openai/gpt-4.1', force: bool = False) -> GameMetadata:
     start_run(date, model, force=force)
     game = Game.load(date)
-    # Override with custom chat class if needed
     chat = AIChat(
         model=model,
         system_prompt=SYSTEM_PROMPT,
@@ -119,7 +109,7 @@ def run_game(date: datetime.date, model='openai/gpt-4.1', force: bool = False) -
         except (json.JSONDecodeError, TypeError) as err:
             error_count += 1
             if error_count > 3:
-                raise LLMResponseError(err)
+                raise LLMResponseError(err) from err
             # Always include guess/reasoning so site prerender and logs stay well-formed.
             guess = usage.to_dict()
             guess["guess"] = []

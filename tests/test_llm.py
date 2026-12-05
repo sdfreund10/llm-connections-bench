@@ -1,9 +1,11 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 from openrouter.errors import TooManyRequestsResponseError
 
+from llm_connections import applog
 from llm_connections.llm import AIChat, ChatUsage
 
 
@@ -61,7 +63,9 @@ class TestAIChat:
         assert chat.messages[2]["role"] == "assistant"
         assert chat.messages[2]["content"] == '{"guess":[]}'
 
-    def test_send_retries_after_rate_limit(self):
+    def test_send_retries_after_rate_limit(self, monkeypatch, capsys):
+        monkeypatch.setenv("LOG_FORMAT", "json")
+        applog.configure_logging(force=True)
         usage = ChatUsage(latency=0.1, input_tokens=1, output_tokens=1, total_cost=0)
         rate_limit = TooManyRequestsResponseError.__new__(TooManyRequestsResponseError)
         chat = AIChat(model="openai/gpt-4.1")
@@ -80,3 +84,8 @@ class TestAIChat:
         assert content == "ok"
         assert result is usage
         assert chat.messages[-1] == {"role": "user", "content": "retry me"}
+        payload = json.loads(capsys.readouterr().out.strip())
+        assert payload["severity"] == "WARNING"
+        assert payload["stage"] == "llm"
+        assert payload["model"] == "openai/gpt-4.1"
+        assert payload["status"] == "rate_limited"
