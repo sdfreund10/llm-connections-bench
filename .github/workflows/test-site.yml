@@ -18,8 +18,10 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - name: Lint
+      - name: Lint, type-check, and build with fixture data
         working-directory: site
         run: |
           npm ci
           npm run lint
+          npm run check
+          npm run build:check

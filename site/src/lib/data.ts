@@ -66,11 +66,6 @@ export function getPaginatedDates(page: number, pageSize = HOME_PAGE_SIZE): Date
   return all.slice(start, start + pageSize);
 }
 
-/** @deprecated Use getPaginatedDates for home; kept for any legacy callers */
-export function getRecentDates(limit = HOME_PAGE_SIZE): DateSummary[] {
-  return getPaginatedDates(1, limit);
-}
-
 export function getDateSummary(date: string): DateSummary | null {
   const log = getGamesLog();
   if (!log[date]) return null;

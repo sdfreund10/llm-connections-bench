@@ -10,6 +10,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
+    "check": "astro check",
+    "build:check": "DATA_DIR=./fixtures astro build",
     "lint": "standard",
     "lint:fix": "standard --fix"
   },
@@ -21,6 +23,8 @@
     "esbuild": true
   },
   "devDependencies": {
-    "standard": "^17.1.2"
+    "@astrojs/check": "^0.9.12",
+    "standard": "^17.1.2",
+    "typescript": "^6.0.3"
   }
 }

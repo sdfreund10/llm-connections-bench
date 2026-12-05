@@ -1,0 +1,127 @@
+{
+  "2026-09-01": {
+    "openai/gpt-5.6-sol": {
+      "status": "completed",
+      "outcome": "solved",
+      "mistakes": 0,
+      "invalid_guesses": 1,
+      "solved_groups": 4,
+      "llm_wait_s": 4.2,
+      "input_tokens": 1200,
+      "output_tokens": 300,
+      "total_cost": 0.012,
+      "guesses": [
+        {
+          "guess": [],
+          "reasoning": "",
+          "success": false,
+          "invalid": true,
+          "invalid_reason": "Expecting value: line 1 column 1 (char 0)",
+          "latency": 0.8,
+          "input_tokens": 200,
+          "output_tokens": 10,
+          "total_cost": 0.001
+        },
+        {
+          "guess": ["HAIL", "RAIN", "SLEET", "SNOW"],
+          "reasoning": "Forms of precipitation",
+          "success": true,
+          "invalid": false,
+          "latency": 0.9,
+          "input_tokens": 250,
+          "output_tokens": 70,
+          "total_cost": 0.003
+        },
+        {
+          "guess": ["BUCKS", "HEAT", "JAZZ", "NETS"],
+          "reasoning": "NBA teams",
+          "success": true,
+          "invalid": false,
+          "latency": 0.8,
+          "input_tokens": 250,
+          "output_tokens": 70,
+          "total_cost": 0.003
+        },
+        {
+          "guess": ["OPTION", "RETURN", "SHIFT", "TAB"],
+          "reasoning": "Keyboard keys",
+          "success": true,
+          "invalid": false,
+          "latency": 0.9,
+          "input_tokens": 250,
+          "output_tokens": 75,
+          "total_cost": 0.003
+        },
+        {
+          "guess": ["KAYAK", "LEVEL", "MOM", "RACECAR"],
+          "reasoning": "Palindromes",
+          "success": true,
+          "invalid": false,
+          "latency": 0.8,
+          "input_tokens": 250,
+          "output_tokens": 75,
+          "total_cost": 0.002
+        }
+      ]
+    },
+    "anthropic/claude-sonnet-5.5": {
+      "status": "completed",
+      "outcome": "lost",
+      "mistakes": 4,
+      "invalid_guesses": 1,
+      "solved_groups": 0,
+      "llm_wait_s": 5.0,
+      "input_tokens": 1000,
+      "output_tokens": 200,
+      "total_cost": 0.015,
+      "guesses": [
+        {
+          "success": false,
+          "invalid": true,
+          "invalid_reason": "legacy parse-error entry missing guess and reasoning (PR #8 regression fixture)",
+          "latency": 1.0,
+          "input_tokens": 200,
+          "output_tokens": 40,
+          "total_cost": 0.003
+        },
+        {
+          "guess": ["HAIL", "BUCKS", "OPTION", "KAYAK"],
+          "reasoning": "First attempt",
+          "success": false,
+          "invalid": false
+        },
+        {
+          "guess": ["HAIL", "BUCKS", "OPTION", "LEVEL"],
+          "reasoning": "Second attempt",
+          "success": false,
+          "invalid": false
+        },
+        {
+          "guess": ["HAIL", "BUCKS", "OPTION", "MOM"],
+          "reasoning": "Third attempt",
+          "success": false,
+          "invalid": false
+        },
+        {
+          "guess": ["HAIL", "BUCKS", "OPTION", "RACECAR"],
+          "reasoning": "Fourth attempt",
+          "success": false,
+          "invalid": false
+        }
+      ]
+    }
+  },
+  "2026-09-02": {
+    "google/gemini-3.8-flash": {
+      "status": "in_progress",
+      "guesses": [
+        {
+          "guess": ["BLUE", "GREEN", "RED", "YELLOW"],
+          "reasoning": "Colors",
+          "success": true,
+          "invalid": false
+        }
+      ]
+    }
+  }
+}
