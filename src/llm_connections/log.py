@@ -1,5 +1,6 @@
 import json
 import os
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -10,8 +11,55 @@ LOG_FILE = os.path.join(DATA_DIR, "games.json")
 STATUS_IN_PROGRESS = "in_progress"
 STATUS_COMPLETED = "completed"
 
+
 class GameAlreadyCompletedError(Exception):
     """Raised when a completed game is re-run without force=True."""
+
+
+@dataclass(frozen=True, slots=True)
+class GuessEntry:
+    """Validated guess payload written to games.json."""
+
+    guess: list[str]
+    reasoning: str
+    success: bool
+    invalid: bool = False
+    invalid_reason: str | None = None
+    latency: float | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_cost: float | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.guess, list) or not all(isinstance(w, str) for w in self.guess):
+            raise TypeError("GuessEntry.guess must be a list of strings")
+        if not isinstance(self.reasoning, str):
+            raise TypeError("GuessEntry.reasoning must be a string")
+        if not isinstance(self.success, bool):
+            raise TypeError("GuessEntry.success must be a bool")
+        if not isinstance(self.invalid, bool):
+            raise TypeError("GuessEntry.invalid must be a bool")
+        if self.invalid_reason is not None and not isinstance(self.invalid_reason, str):
+            raise TypeError("GuessEntry.invalid_reason must be a string or None")
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "guess": list(self.guess),
+            "reasoning": self.reasoning,
+            "success": self.success,
+            "invalid": self.invalid,
+        }
+        if self.invalid_reason is not None:
+            payload["invalid_reason"] = self.invalid_reason
+        if self.latency is not None:
+            payload["latency"] = self.latency
+        if self.input_tokens is not None:
+            payload["input_tokens"] = self.input_tokens
+        if self.output_tokens is not None:
+            payload["output_tokens"] = self.output_tokens
+        if self.total_cost is not None:
+            payload["total_cost"] = self.total_cost
+        return payload
 
 def _date_key(date: date | datetime) -> str:
     day = date.date() if isinstance(date, datetime) else date
@@ -74,7 +122,11 @@ def start_run(date: date, llm_model: str, force: bool = False) -> None:
     _save_log(data)
 
 
-def log_guess(date: date, llm_model: str, guess: dict) -> None:
+def log_guess(date: date, llm_model: str, guess: GuessEntry) -> None:
+    if not isinstance(guess, GuessEntry):
+        raise TypeError(
+            f"log_guess requires a GuessEntry (from llm_connections.log), got {type(guess).__name__}"
+        )
     data = _load_log()
     date_key = _date_key(date)
     run = _get_run(data, date_key, llm_model)
@@ -83,7 +135,7 @@ def log_guess(date: date, llm_model: str, guess: dict) -> None:
             f"No in-progress run for {date_key} / {llm_model}. Call start_run first."
         )
 
-    run["guesses"].append(guess)
+    run["guesses"].append(guess.to_dict())
     _save_log(data)
 
 

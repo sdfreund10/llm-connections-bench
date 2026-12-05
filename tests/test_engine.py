@@ -4,9 +4,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from llm_connections.engine import GameMetadata, _serialize_game, run_game
+from llm_connections.engine import (
+    GameMetadata,
+    LLMResponseError,
+    _serialize_game,
+    run_game,
+)
 from llm_connections.game import Game
 from llm_connections.llm import ChatUsage
+from llm_connections.log import GuessEntry
 
 SAMPLE_ANSWERS = [
     {
@@ -162,9 +168,10 @@ class TestRunGame:
 
         assert log_guess.call_count == 5
         first_guess = log_guess.call_args_list[0].args[2]
-        assert first_guess["invalid"] is True
-        assert first_guess["success"] is False
-        assert "invalid_reason" in first_guess
+        assert isinstance(first_guess, GuessEntry)
+        assert first_guess.invalid is True
+        assert first_guess.success is False
+        assert first_guess.invalid_reason is not None
 
         second_body = chat.send.call_args_list[1].args[0]
         assert second_body.startswith("Invalid guess - Please try again.")
@@ -187,21 +194,67 @@ class TestRunGame:
         chat.send.side_effect = replies
 
         with (
-            patch("llm_connections.engine.start_run"),
             patch("llm_connections.engine.Game.load", return_value=game),
             patch("llm_connections.engine.AIChat", return_value=chat),
             patch("llm_connections.engine.event"),
-            patch("llm_connections.engine.log_guess") as log_guess,
-            patch("llm_connections.engine.complete_run") as complete_run,
         ):
             run_game(DAY, model=MODEL)
 
-        first_guess = log_guess.call_args_list[0].args[2]
+        persisted = json.loads(log_path.read_text())[DAY.isoformat()][MODEL]
+        first_guess = persisted["guesses"][0]
         assert first_guess["invalid"] is True
         assert first_guess["success"] is False
         assert first_guess["guess"] == []
         assert first_guess["reasoning"] == ""
-        assert complete_run.call_args.kwargs["invalid_guesses"] == 1
+        assert persisted["invalid_guesses"] == 1
+
+    @pytest.mark.parametrize(
+        "bad_payload",
+        [
+            "{}",
+            '{"guess": "HAIL", "reasoning": "string instead of list"}',
+            '{"guess": ["HAIL", "RAIN", "SLEET", "SNOW"]}',
+            '["HAIL", "RAIN", "SLEET", "SNOW"]',
+        ],
+    )
+    def test_handles_malformed_json_shapes_without_crashing(self, log_path, bad_payload):
+        game = Game(SAMPLE_GAME)
+        replies = [
+            (bad_payload, _usage()),
+            _reply(["HAIL", "RAIN", "SLEET", "SNOW"]),
+            _reply(["BUCKS", "HEAT", "JAZZ", "NETS"]),
+            _reply(["OPTION", "RETURN", "SHIFT", "TAB"]),
+            _reply(["KAYAK", "LEVEL", "MOM", "RACECAR"]),
+        ]
+        chat = MagicMock()
+        chat.send.side_effect = replies
+
+        with (
+            patch("llm_connections.engine.Game.load", return_value=game),
+            patch("llm_connections.engine.AIChat", return_value=chat),
+            patch("llm_connections.engine.event"),
+        ):
+            run_game(DAY, model=MODEL)
+
+        persisted = json.loads(log_path.read_text())[DAY.isoformat()][MODEL]
+        first_guess = persisted["guesses"][0]
+        assert first_guess["guess"] == []
+        assert first_guess["reasoning"] == ""
+        assert first_guess["invalid"] is True
+        assert first_guess["success"] is False
+
+    def test_raises_llm_response_error_after_error_budget(self, log_path):
+        game = Game(SAMPLE_GAME)
+        chat = MagicMock()
+        chat.send.side_effect = [("{not json", _usage())] * 4
+
+        with (
+            patch("llm_connections.engine.Game.load", return_value=game),
+            patch("llm_connections.engine.AIChat", return_value=chat),
+            patch("llm_connections.engine.event"),
+            pytest.raises(LLMResponseError),
+        ):
+            run_game(DAY, model=MODEL)
 
     def test_records_loss_after_four_mistakes(self, log_path):
         game = Game(SAMPLE_GAME)

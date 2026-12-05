@@ -5,6 +5,7 @@ import pytest
 
 from llm_connections.log import (
     GameAlreadyCompletedError,
+    GuessEntry,
     _date_key,
     _load_log,
     complete_run,
@@ -54,7 +55,7 @@ class TestStartRun:
 
     def test_allows_restart_of_in_progress(self, log_path):
         start_run(DAY, MODEL)
-        log_guess(DAY, MODEL, {"guess": ["A", "B", "C", "D"]})
+        log_guess(DAY, MODEL, GuessEntry(guess=["A", "B", "C", "D"], reasoning="", success=False))
         start_run(DAY, MODEL)
 
         data = json.loads(log_path.read_text())
@@ -96,16 +97,63 @@ class TestStartRun:
 class TestLogGuess:
     def test_appends_guess_to_in_progress_run(self, log_path):
         start_run(DAY, MODEL)
-        log_guess(DAY, MODEL, {"guess": ["HAIL", "RAIN", "SLEET", "SNOW"], "success": True})
+        log_guess(
+            DAY,
+            MODEL,
+            GuessEntry(
+                guess=["HAIL", "RAIN", "SLEET", "SNOW"],
+                reasoning="wet weather",
+                success=True,
+            ),
+        )
 
         data = json.loads(log_path.read_text())
         assert data["2026-09-01"][MODEL]["guesses"] == [
-            {"guess": ["HAIL", "RAIN", "SLEET", "SNOW"], "success": True}
+            {
+                "guess": ["HAIL", "RAIN", "SLEET", "SNOW"],
+                "reasoning": "wet weather",
+                "success": True,
+                "invalid": False,
+            }
         ]
+
+    def test_rejects_raw_dict_missing_guess_and_reasoning(self, log_path):
+        # Exact payload shape written by commit 2f1853d before PR #8.
+        start_run(DAY, MODEL)
+        legacy_buggy_dict = {
+            "latency": 0.1,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "total_cost": 0.001,
+            "success": False,
+            "invalid": True,
+            "invalid_reason": "the JSON object must be str, bytes or bytearray, not NoneType",
+        }
+
+        with pytest.raises(TypeError, match="GuessEntry"):
+            log_guess(DAY, MODEL, legacy_buggy_dict)
+
+        data = json.loads(log_path.read_text())
+        assert data["2026-09-01"][MODEL]["guesses"] == []
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"guess": "HAIL", "reasoning": "", "success": False},
+            {"guess": [1, 2, 3, 4], "reasoning": "", "success": False},
+            {"guess": [], "reasoning": None, "success": False},
+            {"guess": [], "reasoning": "", "success": "yes"},
+            {"guess": [], "reasoning": "", "success": False, "invalid": 1},
+            {"guess": [], "reasoning": "", "success": False, "invalid_reason": 123},
+        ],
+    )
+    def test_guess_entry_rejects_bad_field_types(self, kwargs):
+        with pytest.raises(TypeError):
+            GuessEntry(**kwargs)
 
     def test_raises_without_start_run(self, log_path):
         with pytest.raises(ValueError, match="No in-progress run"):
-            log_guess(DAY, MODEL, {"guess": []})
+            log_guess(DAY, MODEL, GuessEntry(guess=[], reasoning="", success=False, invalid=True))
 
     def test_raises_after_complete(self, log_path):
         start_run(DAY, MODEL)
@@ -120,13 +168,13 @@ class TestLogGuess:
         )
 
         with pytest.raises(ValueError, match="No in-progress run"):
-            log_guess(DAY, MODEL, {"guess": []})
+            log_guess(DAY, MODEL, GuessEntry(guess=[], reasoning="", success=False, invalid=True))
 
 
 class TestCompleteRun:
     def test_writes_outcome_and_metrics(self, log_path):
         start_run(DAY, MODEL)
-        log_guess(DAY, MODEL, {"guess": ["A", "B", "C", "D"]})
+        log_guess(DAY, MODEL, GuessEntry(guess=["A", "B", "C", "D"], reasoning="", success=False))
         complete_run(
             DAY,
             MODEL,
