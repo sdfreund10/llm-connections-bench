@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "scripts/nightly_cloud.sh"
       - "scripts/sync_data.sh"
+      - "scripts/publish_site.sh"
       - "pyproject.toml"
       - "uv.lock"
       - "site/package.json"

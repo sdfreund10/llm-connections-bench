@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "scripts/publish_site.sh"
   workflow_dispatch:
 
 permissions:

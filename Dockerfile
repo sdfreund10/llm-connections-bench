@@ -24,6 +24,9 @@ RUN uv sync --frozen --no-dev
 COPY site/package.json site/package-lock.json ./site/
 RUN cd site && npm ci
 
+# Avoid runtime npx wrangler (OOM on small Jobs).
+RUN npm install -g wrangler@4
+
 COPY site ./site
 COPY scripts ./scripts
 
