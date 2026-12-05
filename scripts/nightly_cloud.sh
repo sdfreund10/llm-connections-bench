@@ -6,7 +6,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 : "${DATA_BUCKET:?DATA_BUCKET is required}"
-: "${SITE_BUCKET:?SITE_BUCKET is required}"
 
 export DATA_DIR="${DATA_DIR:-$ROOT/data}"
 mkdir -p "$DATA_DIR"
@@ -28,8 +27,8 @@ cd "$ROOT/site"
 npm ci
 DATA_DIR="$DATA_DIR" npm run build
 
-echo "==> Publish dist/ to gs://${SITE_BUCKET}"
-gcloud storage rsync --delete-unmatched-destination-objects --recursive "$ROOT/site/dist" "gs://${SITE_BUCKET}"
+echo "==> Publish dist/ to Cloudflare Pages"
+"$ROOT/scripts/publish_site.sh" "$ROOT/site/dist"
 
 echo "==> Nightly cloud job finished"
 exit "$nightly_status"

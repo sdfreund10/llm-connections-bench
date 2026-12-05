@@ -1,6 +1,6 @@
-# Deploying llm-connections to Google Cloud
+# Deploying llm-connections
 
-One-time GCP + GitHub setup for the public site and nightly benchmark job. Most steps can be done in the **Google Cloud Console**; `gcloud` equivalents are included where helpful, with notes on what each command does.
+One-time GCP + Cloudflare + GitHub setup for the public site and nightly benchmark job. Most GCP steps can be done in the **Google Cloud Console**; `gcloud` equivalents are included where helpful.
 
 Local development does **not** use GCS. Leave `DATA_BUCKET` unset and use `data/` on disk.
 
@@ -8,43 +8,35 @@ Local development does **not** use GCS. Leave `DATA_BUCKET` unset and use `data/
 
 | Piece | Name / notes |
 |-------|----------------|
-| Data bucket | `connections-bench-data-prod` (private) — `games.json`, `connections.json`, `models.json` (pull-only) |
-| Site bucket | `connections-bench-assets-prod` (private) — Astro `dist/` behind HTTPS LB + Cloud CDN |
+| Data bucket | `connections-bench-data-prod` (private GCS) — `games.json`, `connections.json`, `models.json` (pull-only) |
+| Public site | Cloudflare Pages project (e.g. `connections-bench`) — Astro `dist/` via [`scripts/publish_site.sh`](scripts/publish_site.sh) |
 | Nightly worker | Cloud Run **Job** running [`scripts/nightly_cloud.sh`](scripts/nightly_cloud.sh) |
 | Site (code) deploys | GitHub Action [`.github/workflows/deploy-site.yml`](.github/workflows/deploy-site.yml) |
 | Image builds | GitHub Action [`.github/workflows/build-image.yml`](.github/workflows/build-image.yml) → Artifact Registry |
-| Secrets | `OPENROUTER_API_KEY` and `SENTRY_DSN` in Secret Manager (Job SA only — not the GitHub Actions SA) |
+| Secrets | `OPENROUTER_API_KEY` and `SENTRY_DSN` in Secret Manager (Job SA only); Cloudflare token/account for site publish |
 
 ```text
 Cloud Scheduler
-    → Cloud Run Job (pull data → nightly CLI → push data → astro build → rsync site)
+    → Cloud Run Job (pull data → nightly CLI → push data → astro build → wrangler pages deploy)
 GitHub Actions (site/**)
-    → pull data → astro build → rsync site
+    → pull data → astro build → wrangler pages deploy
 GitHub Actions (image)
     → docker build/push → Artifact Registry → (manual) update Job image
 Public users
-    → DNS → HTTPS LB + Cloud CDN → private assets bucket
+    → DNS → Cloudflare Pages
 ```
 
 ---
 
-## 1. Buckets (Console)
+## 1. Data bucket (Console)
 
-Create two **private** buckets (no public `allUsers` access):
+Create one **private** GCS bucket (no public `allUsers` access):
 
 | Bucket | Purpose |
 |--------|---------|
 | `connections-bench-data-prod` | Durable JSON the Job and CI sync |
-| `connections-bench-assets-prod` | Published static site (`index.html` at **bucket root**, not under `dist/`) |
 
-**Website config on the assets bucket** (required so `/` serves `index.html`):
-
-1. Cloud Storage → `connections-bench-assets-prod` → **Configuration**
-2. Edit website configuration
-3. **Main page**: `index.html`
-4. Optional **Not found page**: `404.html` if present in the Astro build
-
-Without this, HTTPS may reach the bucket but `/` will not render the homepage (`/index.html` may still work).
+Site assets go to Cloudflare Pages (§9), not GCS.
 
 ### Seed the data bucket (first time)
 
@@ -126,16 +118,18 @@ Suggested roles (project-level is fine for a small project; tighten to buckets/r
 | Role | Why |
 |------|-----|
 | Storage Object Viewer | Read `games.json` / `connections.json` for site builds |
-| Storage Object Admin | Write Astro `dist/` into the assets bucket (or Object Admin on that bucket only) |
 | Artifact Registry Writer | `docker push` to `llm-connections` |
+
+Cloudflare credentials for site publish live in the GitHub `prod` environment (§6), not on this SA.
 
 ### `llm-connections-nightly` (Cloud Run Job)
 
 | Access | Why |
 |--------|-----|
-| Object Admin on **both** buckets | Pull/push JSON; publish `dist/` |
+| Object Admin on the **data** bucket | Pull/push JSON |
 | Secret Manager Secret Accessor on `openrouter-api-key` | LLM calls |
 | Secret Manager Secret Accessor on `sentry-dsn` | Sentry error + cron reporting |
+| Secret Manager Secret Accessor on Cloudflare secrets | Wrangler Pages deploy from the Job |
 | (Invoker setup) | Scheduler must be allowed to run the Job — see below |
 
 ---
@@ -144,9 +138,11 @@ Suggested roles (project-level is fine for a small project; tighten to buckets/r
 
 1. **Secret Manager** → **Create secret** → name `openrouter-api-key` → paste OpenRouter API key
 2. **Create secret** → name `sentry-dsn` → paste the DSN from Sentry project **Settings → Client Keys (DSN)** (org `steve-freund`, project `connections-bench`)
-3. Grant **Secret Manager Secret Accessor** on both secrets to `llm-connections-nightly@…`
+3. **Create secret** → name `cloudflare-api-token` → API token with **Account → Cloudflare Pages → Edit**
+4. **Create secret** → name `cloudflare-account-id` → Cloudflare account id (Dashboard → Workers & Pages → Account ID)
+5. Grant **Secret Manager Secret Accessor** on all Job secrets to `llm-connections-nightly@…`
 
-Do **not** grant these secrets to the GHA service account.
+Do **not** grant OpenRouter / Sentry secrets to the GHA service account. Put Cloudflare credentials for Actions in the GitHub `prod` environment secrets (§6).
 
 Sentry is a no-op when `SENTRY_DSN` is unset (local CLI). On the Job, the SDK reports swallowed per-game failures, soft GCS sync failures, and sends **Cron** check-ins for monitor slug `llm-connections-nightly` (schedule `0 6 * * *` / `America/New_York` — keep in sync with Cloud Scheduler, or override with `SENTRY_MONITOR_SCHEDULE` / `SENTRY_MONITOR_TIMEZONE`).
 
@@ -217,16 +213,23 @@ Add **Variables** (not Secrets) — these are not sensitive; security is the WIF
 | `GCP_SERVICE_ACCOUNT` | `llm-connections-gha@….iam.gserviceaccount.com` | SA email |
 | `ARTIFACT_REGISTRY_REPO` | `us-central1-docker.pkg.dev/PROJECT_ID/llm-connections` | Registry + repo (no image name) |
 | `DATA_BUCKET` | `connections-bench-data-prod` | Optional (workflow has default) |
-| `SITE_BUCKET` | `connections-bench-assets-prod` | Optional (workflow has default) |
+| `CF_PAGES_PROJECT` | `connections-bench` | Pages project name from Workers & Pages (optional; workflow has default) |
+| `CLOUDFLARE_ACCOUNT_ID` | (Account ID from Workers & Pages overview) | Cloudflare account id |
 
-Workflows reference `vars.*` and set `environment: prod`. If you put values under **Actions secrets** instead, auth will fail with an empty provider (see Troubleshooting).
+Add **Secrets** on the same `prod` environment:
+
+| Secret | What it is |
+|--------|------------|
+| `CLOUDFLARE_API_TOKEN` | Token with Pages Edit on the account |
+
+Workflows reference `vars.*` / `secrets.*` and set `environment: prod`. If you put GCP WIF values under **Actions secrets** instead of variables, auth will fail with an empty provider (see Troubleshooting).
 
 ### Workflows
 
 | Workflow | When it runs | What it does |
 |----------|--------------|--------------|
 | `test.yml` | PRs + every push to `main` | `uv run pytest` |
-| `deploy-site.yml` | `site/**` on `main`, or manual | Auth → pull JSON → `astro build` → rsync to assets bucket |
+| `deploy-site.yml` | `site/**` on `main`, or manual | Auth → pull JSON → `astro build` → Wrangler Pages deploy |
 | `build-image.yml` | Dockerfile/src/scripts/lockfiles on `main`, or manual | Test → build/push `:main` and `:<sha>` |
 
 **Path filters:** editing only `.github/workflows/*.yml` does **not** run deploy-site or build-image. Use **Actions → Run workflow**, or touch a watched path.
@@ -251,14 +254,14 @@ Entrypoint in the image: [`scripts/nightly_cloud.sh`](scripts/nightly_cloud.sh)
 2. `uv run llm-connections nightly` (optional container args become `"$@"` — e.g. `--date 2026-09-08`)
 3. Push JSON back to the data bucket
 4. `npm ci` + `astro build` in `site/`
-5. `gcloud storage rsync` of `site/dist/` → **contents at assets bucket root** (not a `dist/` folder)
+5. [`scripts/publish_site.sh`](scripts/publish_site.sh) → Cloudflare Pages (`npx wrangler@4 pages deploy`)
 
 **Create Job** (Cloud Run → Jobs):
 
 - Image: `…/llm-connections-nightly:main` (after first successful build-image)
 - Service account: `llm-connections-nightly`
-- Env: `DATA_BUCKET`, `SITE_BUCKET` (optional `NIGHTLY_TZ`, e.g. `America/New_York`; optional `SENTRY_ENVIRONMENT=production`, `SENTRY_RELEASE=<image tag>`)
-- Secret env: `OPENROUTER_API_KEY` ← `openrouter-api-key`; `SENTRY_DSN` ← `sentry-dsn`
+- Env: `DATA_BUCKET`, `CF_PAGES_PROJECT` (optional `NIGHTLY_TZ`, e.g. `America/New_York`; optional `SENTRY_ENVIRONMENT=production`, `SENTRY_RELEASE=<image tag>`)
+- Secret env: `OPENROUTER_API_KEY` ← `openrouter-api-key`; `SENTRY_DSN` ← `sentry-dsn`; `CLOUDFLARE_API_TOKEN` ← `cloudflare-api-token`; `CLOUDFLARE_ACCOUNT_ID` ← `cloudflare-account-id`
 - Timeout: long enough for the full model suite (up to 24h)
 - Memory/CPU: start around 2 GiB / 2 vCPU
 
@@ -273,13 +276,10 @@ export IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/llm-connections/llm-connect
 gcloud iam service-accounts create llm-connections-nightly \
   --display-name="llm-connections nightly job"
 
-# Allows that SA to read/write objects in the data and site buckets.
+# Allows that SA to read/write objects in the data bucket.
 gsutil iam ch \
   "serviceAccount:llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com:roles/storage.objectAdmin" \
   gs://connections-bench-data-prod
-gsutil iam ch \
-  "serviceAccount:llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com:roles/storage.objectAdmin" \
-  gs://connections-bench-assets-prod
 
 # Stores the OpenRouter key as a managed secret (not in the image or env file in git).
 echo -n "YOUR_KEY" | gcloud secrets create openrouter-api-key --data-file=-
@@ -287,40 +287,48 @@ echo -n "YOUR_KEY" | gcloud secrets create openrouter-api-key --data-file=-
 # Stores the Sentry DSN (Client Keys in the Sentry project UI).
 echo -n "YOUR_SENTRY_DSN" | gcloud secrets create sentry-dsn --data-file=-
 
+# Cloudflare Pages credentials for Wrangler (same values as GitHub prod secrets).
+echo -n "YOUR_CF_TOKEN" | gcloud secrets create cloudflare-api-token --data-file=-
+echo -n "YOUR_CF_ACCOUNT_ID" | gcloud secrets create cloudflare-account-id --data-file=-
+
 # Lets the Job SA read those secrets at runtime.
-gcloud secrets add-iam-policy-binding openrouter-api-key \
-  --member="serviceAccount:llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --role="roles/secretmanager.secretAccessor"
-gcloud secrets add-iam-policy-binding sentry-dsn \
-  --member="serviceAccount:llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --role="roles/secretmanager.secretAccessor"
+for secret in openrouter-api-key sentry-dsn cloudflare-api-token cloudflare-account-id; do
+  gcloud secrets add-iam-policy-binding "$secret" \
+    --member="serviceAccount:llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --role="roles/secretmanager.secretAccessor"
+done
 
 # Registers the Job definition (image, SA, env, secrets, resources). Does not schedule it.
 gcloud run jobs create llm-connections-nightly \
   --image="$IMAGE" \
   --region="$REGION" \
   --service-account="llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --set-env-vars="DATA_BUCKET=connections-bench-data-prod,SITE_BUCKET=connections-bench-assets-prod,NIGHTLY_TZ=America/New_York,SENTRY_ENVIRONMENT=production" \
-  --set-secrets="OPENROUTER_API_KEY=openrouter-api-key:latest,SENTRY_DSN=sentry-dsn:latest" \
+  --set-env-vars="DATA_BUCKET=connections-bench-data-prod,CF_PAGES_PROJECT=connections-bench,NIGHTLY_TZ=America/New_York,SENTRY_ENVIRONMENT=production" \
+  --set-secrets="OPENROUTER_API_KEY=openrouter-api-key:latest,SENTRY_DSN=sentry-dsn:latest,CLOUDFLARE_API_TOKEN=cloudflare-api-token:latest,CLOUDFLARE_ACCOUNT_ID=cloudflare-account-id:latest" \
   --task-timeout=24h \
   --max-retries=0 \
   --memory=2Gi \
   --cpu=2
 ```
 
-To add Sentry to an **existing** Job:
+To add Sentry / Cloudflare publish to an **existing** Job:
 
 ```bash
-# One-time secret (skip if already created):
+# One-time secrets (skip any already created):
 echo -n "YOUR_SENTRY_DSN" | gcloud secrets create sentry-dsn --data-file=-
-gcloud secrets add-iam-policy-binding sentry-dsn \
-  --member="serviceAccount:llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --role="roles/secretmanager.secretAccessor"
+echo -n "YOUR_CF_TOKEN" | gcloud secrets create cloudflare-api-token --data-file=-
+echo -n "YOUR_CF_ACCOUNT_ID" | gcloud secrets create cloudflare-account-id --data-file=-
+for secret in sentry-dsn cloudflare-api-token cloudflare-account-id; do
+  gcloud secrets add-iam-policy-binding "$secret" \
+    --member="serviceAccount:llm-connections-nightly@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --role="roles/secretmanager.secretAccessor"
+done
 
 gcloud run jobs update llm-connections-nightly \
   --region="$REGION" \
-  --update-secrets="SENTRY_DSN=sentry-dsn:latest" \
-  --update-env-vars="SENTRY_ENVIRONMENT=production"
+  --remove-env-vars=SITE_BUCKET \
+  --update-env-vars="CF_PAGES_PROJECT=connections-bench,SENTRY_ENVIRONMENT=production" \
+  --update-secrets="SENTRY_DSN=sentry-dsn:latest,CLOUDFLARE_API_TOKEN=cloudflare-api-token:latest,CLOUDFLARE_ACCOUNT_ID=cloudflare-account-id:latest"
 ```
 
 ---
@@ -351,50 +359,37 @@ Prefer a dedicated invoker SA with only `roles/run.invoker` if you want least pr
 
 ---
 
-## 9. HTTPS load balancer + CDN + DNS (Console)
+## 9. Cloudflare Pages + DNS
 
-Keep the assets bucket **private**. Public traffic hits the LB only.
+Public traffic is served by Cloudflare Pages. Custom hostname matches [`site/src/lib/site.ts`](site/src/lib/site.ts): `connections-bench.sfreund.tools`.
 
-### Load balancer
+### Create the Pages project
 
-1. **Network services → Load balancing → Create** → HTTPS application load balancer
-2. Backend: **Backend bucket** → `connections-bench-assets-prod` → enable **Cloud CDN**
-3. Frontend: HTTPS, Google-managed certificate for your hostname(s)  
-   Example: `connections-bench.sfreund.tools`
-4. Note the forwarding-rule **IPv4** (and IPv6 if any)
+1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → create an empty project (direct upload), e.g. name `connections-bench`
+2. Create an API token: **My Profile → API Tokens → Create Token** with **Account → Cloudflare Pages → Edit** (scoped to this account)
+3. Note the **Account ID** from the Workers & Pages overview
 
-### Critical: CDN read access on the private bucket
+Wire those into GitHub `prod` secrets and Secret Manager (§4 / §6). Set `CF_PAGES_PROJECT` to the project name.
 
-Without this you get **Access Denied** even with a valid cert and DNS.
+### Custom domain
 
-On `connections-bench-assets-prod` → Permissions → Grant access:
-
-| Principal | Role |
-|-----------|------|
-| `service-PROJECT_NUMBER@cloud-cdn-fill.google.com.iam.gserviceaccount.com` | Storage Object Viewer |
-
-(`PROJECT_NUMBER` is numeric.)
-
-Do **not** grant `allUsers` objectViewer when using this pattern.
-
-Also set the bucket **website main page** to `index.html` (§1).
-
-### DNS (e.g. Porkbun)
-
-| Type | Host | Answer |
-|------|------|--------|
-| `A` | subdomain or `@` | Load balancer IPv4 |
-| `AAAA` | same | LB IPv6, if you have one |
-
-Remove conflicting parking records. Cert stays **PROVISIONING** until public DNS points at the LB; then becomes **ACTIVE** (often minutes, up to ~24h).
+1. Pages project → **Custom domains** → add `connections-bench.sfreund.tools`
+2. At your DNS host (or Cloudflare DNS), create the records Cloudflare shows (usually a CNAME to `*.pages.dev`)
+3. Wait for HTTPS to become active
 
 ### Manual site upload (smoke test)
 
 ```bash
-cd site && npm ci && npm run build
-# Syncs files *inside* dist/ to the bucket root (index.html at gs://bucket/index.html).
-gcloud storage rsync --delete dist "gs://connections-bench-assets-prod"
+cd site && npm ci && DATA_DIR=../data npm run build
+export CF_PAGES_PROJECT=connections-bench
+export CLOUDFLARE_API_TOKEN=…
+export CLOUDFLARE_ACCOUNT_ID=…
+../scripts/publish_site.sh dist
 ```
+
+### Tear down the old GCS site host (after cutover)
+
+Once Pages serves the custom domain successfully, delete or disable the previous GCP site path to stop billing: assets bucket `connections-bench-assets-prod`, HTTPS load balancer / backend bucket, Cloud CDN, and related DNS A/AAAA records pointing at the LB. Data bucket stays.
 
 ---
 
@@ -407,6 +402,9 @@ uv run llm-connections nightly
 # Hydrate or publish JSON when DATA_BUCKET is set
 ./scripts/sync_data.sh pull
 ./scripts/sync_data.sh push
+
+# Publish a local Astro build to Pages (needs CF_* env)
+./scripts/publish_site.sh site/dist
 ```
 
 Astro reads `DATA_DIR` or `<cwd>/../data` at build time ([`site/src/lib/data.ts`](site/src/lib/data.ts)).
@@ -419,7 +417,7 @@ Astro reads `DATA_DIR` or `<cwd>/../data` at build time ([`site/src/lib/data.ts`
 
 The auth input was **empty**. Workflows use `vars.GCP_WORKLOAD_IDENTITY_PROVIDER` on environment **`prod`**.
 
-- Put values in **Environment variables** on `prod`, not Actions **Secrets**
+- Put GCP WIF values in **Environment variables** on `prod`, not Actions **Secrets**
 - Names must match exactly
 - Provider value must be `projects/NUMBER/.../providers/ID`, not `principal://…`
 
@@ -431,18 +429,16 @@ Usually one of:
 2. GHA SA missing **Artifact Registry Writer**
 3. `ARTIFACT_REGISTRY_REPO` / `GCP_SERVICE_ACCOUNT` vars wrong
 
-### Site: `Access Denied` over HTTPS
+### Site: Wrangler deploy fails auth / project not found
 
-LB/CDN reached GCS but cannot read objects. Grant  
-`service-PROJECT_NUMBER@cloud-cdn-fill.google.com.iam.gserviceaccount.com`  
-**Storage Object Viewer** on `connections-bench-assets-prod`. Confirm CDN is enabled on the backend bucket.
+- Confirm `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on the Job / GitHub `prod` environment
+- Confirm `CF_PAGES_PROJECT` matches the Pages project name exactly
+- Token needs **Cloudflare Pages → Edit** on that account
 
-### Site: HTTPS works but `/` doesn’t show the app
+### Site: custom domain pending or wrong content
 
-- Set bucket website **main page** to `index.html`
-- Confirm `gs://connections-bench-assets-prod/index.html` exists (rsync of `dist/` contents to bucket **root**, not a `dist/` prefix)
-- Try `/index.html`; if that works and `/` doesn’t, it’s the website config
-- CDN may cache an old error briefly after fixes
+- Finish the Pages custom-domain setup and DNS CNAME
+- Confirm a successful deploy appears under the project’s **Deployments**
 
 ### `deploy-site` / `build-image` didn’t run after a push
 
@@ -450,7 +446,7 @@ Path filters. Only changing workflow YAML (or unrelated paths) skips them. Use *
 
 ### Nightly Job: data looks stale or site didn’t update
 
-Check Job logs for which step failed (pull, nightly, push, npm build, rsync). A crash after models run but before push leaves GCS on the previous snapshot; the next successful run continues from that.
+Check Job logs for which step failed (pull, nightly, push, npm build, publish). A crash after models run but before push leaves GCS on the previous snapshot; the next successful run continues from that.
 
 ---
 
