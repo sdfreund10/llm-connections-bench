@@ -15,7 +15,7 @@ env:
   DATA_BUCKET: ${{ vars.DATA_BUCKET || 'connections-bench-data-prod' }}
   CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'connections-bench' }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
 jobs:
   deploy:

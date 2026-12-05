@@ -213,14 +213,14 @@ Add **Variables** (not Secrets) — these are not sensitive; security is the WIF
 | `GCP_SERVICE_ACCOUNT` | `llm-connections-gha@….iam.gserviceaccount.com` | SA email |
 | `ARTIFACT_REGISTRY_REPO` | `us-central1-docker.pkg.dev/PROJECT_ID/llm-connections` | Registry + repo (no image name) |
 | `DATA_BUCKET` | `connections-bench-data-prod` | Optional (workflow has default) |
-| `CF_PAGES_PROJECT` | `connections-bench` | Cloudflare Pages project name (optional; workflow has default) |
+| `CF_PAGES_PROJECT` | `connections-bench` | Pages project name from Workers & Pages (optional; workflow has default) |
+| `CLOUDFLARE_ACCOUNT_ID` | (Account ID from Workers & Pages overview) | Cloudflare account id |
 
 Add **Secrets** on the same `prod` environment:
 
 | Secret | What it is |
 |--------|------------|
 | `CLOUDFLARE_API_TOKEN` | Token with Pages Edit on the account |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account id |
 
 Workflows reference `vars.*` / `secrets.*` and set `environment: prod`. If you put GCP WIF values under **Actions secrets** instead of variables, auth will fail with an empty provider (see Troubleshooting).
 
