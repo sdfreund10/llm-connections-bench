@@ -79,6 +79,18 @@ def capture_sync_failure(returncode: int) -> None:
         )
 
 
+def capture_models_config_failure(reason: str) -> None:
+    """Report an unusable models.json (job falls back to in-code MODELS)."""
+    if not _dsn_configured():
+        return
+    with sentry_sdk.new_scope() as scope:
+        scope.set_tag("stage", "models_config")
+        sentry_sdk.capture_message(
+            f"models.json unusable: {reason}",
+            level="error",
+        )
+
+
 def record_game(func):
     """Wrap ``run_game`` in a Sentry performance transaction when DSN is set."""
 

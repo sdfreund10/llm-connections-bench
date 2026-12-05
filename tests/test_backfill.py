@@ -70,7 +70,10 @@ class TestRunBackfill:
     def test_uses_default_models_when_none_passed(self):
         with (
             patch("llm_connections.backfill.has_completed_entry", return_value=True),
-            patch("llm_connections.backfill.MODELS", ["a", "b"]),
+            patch(
+                "llm_connections.backfill.resolve_suite",
+                return_value=["a", "b"],
+            ),
             patch("llm_connections.backfill.run_game") as run,
         ):
             run_backfill(
