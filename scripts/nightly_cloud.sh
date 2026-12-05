@@ -27,8 +27,8 @@ cd "$ROOT/site"
 npm ci
 DATA_DIR="$DATA_DIR" npm run build
 
-echo "==> Publish dist/ to Cloudflare Pages"
-"$ROOT/scripts/publish_site.sh" "$ROOT/site/dist"
+echo "==> Publish dist/ to Cloudflare Worker"
+"$ROOT/scripts/publish_site.sh"
 
 echo "==> Nightly cloud job finished"
 exit "$nightly_status"

@@ -1,0 +1,6 @@
+# Static Astro site as a Worker (assets only). Name must match the existing Worker.
+name = "llm-benchmark"
+compatibility_date = "2025-12-05"
+
+[assets]
+directory = "./dist"
