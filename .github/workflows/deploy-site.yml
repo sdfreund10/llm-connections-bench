@@ -14,7 +14,6 @@ permissions:
 
 env:
   DATA_BUCKET: ${{ vars.DATA_BUCKET || 'connections-bench-data-prod' }}
-  CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'connections-bench' }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
@@ -53,5 +52,5 @@ jobs:
           npm ci
           npm run build
 
-      - name: Publish to Cloudflare Pages
-        run: ./scripts/publish_site.sh site/dist
+      - name: Publish to Cloudflare Worker
+        run: ./scripts/publish_site.sh

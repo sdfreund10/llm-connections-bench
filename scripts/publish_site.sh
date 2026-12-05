@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Publish a built Astro dist/ to Cloudflare Pages via Wrangler direct upload.
+# Publish site/dist as a Cloudflare Worker with static assets (site/wrangler.toml).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DIST="${1:-$ROOT/site/dist}"
+SITE_DIR="$ROOT/site"
 
-: "${CF_PAGES_PROJECT:?CF_PAGES_PROJECT is required}"
 : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
 : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}"
 
-if [[ ! -d "$DIST" ]]; then
-  echo "Missing dist directory: $DIST" >&2
+if [[ ! -d "$SITE_DIR/dist" ]]; then
+  echo "Missing dist directory: $SITE_DIR/dist" >&2
   exit 1
 fi
 
@@ -20,8 +19,8 @@ else
   WRANGLER=(npx --yes wrangler@4)
 fi
 
-echo "Publishing $DIST → Cloudflare Pages project ${CF_PAGES_PROJECT}"
-"${WRANGLER[@]}" pages deploy "$DIST" \
-  --project-name="$CF_PAGES_PROJECT" \
-  --branch=main \
-  --commit-dirty=true
+echo "Publishing $SITE_DIR/dist → Cloudflare Worker llm-benchmark"
+(
+  cd "$SITE_DIR"
+  "${WRANGLER[@]}" deploy
+)
