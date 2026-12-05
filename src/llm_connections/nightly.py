@@ -106,7 +106,6 @@ def run_nightly(
             elif result == "failed":
                 failed += 1
 
-        # sync results back to once per model.
         if model_updates > 0:
             _sync_results()
 
@@ -131,7 +130,7 @@ def _sync_results() -> None:
     event("pushing data to GCS", stage="sync", status="running")
     result = subprocess.run(
         [str(SCRIPT), "push"],
-        check=False,  # don't raise on failure
+        check=False,
     )
     if result.returncode != 0:
         event(

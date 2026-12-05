@@ -1,3 +1,4 @@
+import logging
 import os
 import time
 from dataclasses import dataclass
@@ -5,6 +6,8 @@ from dataclasses import dataclass
 from dotenv import load_dotenv
 from openrouter import OpenRouter
 from openrouter.errors import TooManyRequestsResponseError
+
+from llm_connections.applog import event
 
 load_dotenv()
 
@@ -23,20 +26,6 @@ class ChatUsage:
             "output_tokens": self.output_tokens,
             "total_cost": self.total_cost,
         }
-
-
-def chat(messages, model="~openai/gpt-latest"):
-    with OpenRouter(
-        api_key=os.getenv("OPENROUTER_API_KEY", ""),
-    ) as open_router:
-
-        response = open_router.chat.send(
-            model=model,
-            messages=messages,
-            stream=False
-        )
-        print(response)
-        return response
 
 
 class AIChat:
@@ -77,7 +66,13 @@ class AIChat:
         try:
             return self._send_messages()
         except TooManyRequestsResponseError:
-            print("Rate limit exceeded, resting for 30 seconds...")
+            event(
+                "Rate limit exceeded, resting for 30 seconds",
+                stage="llm",
+                level=logging.WARNING,
+                model=self.model,
+                status="rate_limited",
+            )
             time.sleep(30)
             return self._send_messages()
 
@@ -113,12 +108,3 @@ class AIChat:
                 }
             )
         return message.content, chat_usage
-
-
-# Pure rename - identical functionality
-class OpenAIChat(AIChat):
-    pass
-
-
-class AnthropicChat(AIChat):
-    pass

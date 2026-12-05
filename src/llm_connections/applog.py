@@ -86,12 +86,11 @@ def event(
     status: str | None = None,
     **fields: Any,
 ) -> None:
-    """Log one structured event with the Phase 3 fields (stage/model/date/status)."""
+    """Log one structured event with stage/model/date/status fields."""
     extra: dict[str, Any] = {"stage": stage}
     if model is not None:
         extra["model"] = model
     if game_date is not None:
-        # Field name in the log payload is ``date`` (plan); param avoids shadowing datetime.date.
         if isinstance(game_date, date):
             extra["date"] = game_date.isoformat()
         else:

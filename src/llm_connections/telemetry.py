@@ -196,7 +196,6 @@ def _crons_enabled() -> bool:
         return False
     if flag in ("1", "true", "on", "yes"):
         return True
-    # auto: cloud Job (DATA_BUCKET) or explicit monitor slug
     if os.environ.get("SENTRY_MONITOR_SLUG", "").strip():
         return True
     return bool(os.environ.get("DATA_BUCKET", "").strip())

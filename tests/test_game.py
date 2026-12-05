@@ -5,7 +5,6 @@ from unittest.mock import Mock, patch
 import pytest
 
 from llm_connections.game import (
-    FileNotFoundError,
     Game,
     Group,
     InvalidGuessError,
