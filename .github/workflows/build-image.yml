@@ -5,15 +5,12 @@ on:
     branches: [main]
     paths:
       - "Dockerfile"
-      - "src/**"
-      - "scripts/nightly_cloud.sh"
-      - "scripts/sync_data.sh"
-      - "scripts/publish_site.sh"
       - "pyproject.toml"
       - "uv.lock"
-      - "site/package.json"
-      - "site/package-lock.json"
-      - "site/wrangler.toml"
+      - "README.md"
+      - "src/**"
+      - "scripts/**"
+      - "site/**"
   workflow_dispatch:
 
 permissions:
