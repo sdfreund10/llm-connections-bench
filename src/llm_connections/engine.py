@@ -4,7 +4,7 @@ import json
 from llm_connections.applog import event
 from llm_connections.game import Game, InvalidGuessError
 from llm_connections.llm import AIChat, ChatUsage
-from llm_connections.log import complete_run, log_guess, start_run
+from llm_connections.log import GuessEntry, complete_run, log_guess, start_run
 from llm_connections.telemetry import record_game
 
 SYSTEM_PROMPT = '''
@@ -74,11 +74,48 @@ class LLMResponseError(Exception):
         self.err = err
         super().__init__(f"Unable to parse LLM response: {err}")
 
+
+def _parse_llm_guess(content: str | None) -> tuple[list[str], str]:
+    if not isinstance(content, str):
+        raise TypeError("LLM response content must be a JSON string")
+    parsed = json.loads(content)
+    if not isinstance(parsed, dict):
+        raise TypeError("LLM response must be a JSON object")
+    words = parsed.get("guess")
+    if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
+        raise TypeError("LLM response 'guess' must be a list of strings")
+    reasoning = parsed.get("reasoning")
+    if not isinstance(reasoning, str):
+        raise TypeError("LLM response 'reasoning' must be a string")
+    return words, reasoning
+
+
+def _build_guess_entry(
+    usage: ChatUsage,
+    *,
+    guess: list[str],
+    reasoning: str,
+    success: bool,
+    invalid: bool,
+    invalid_reason: str | None = None,
+) -> GuessEntry:
+    return GuessEntry(
+        guess=guess,
+        reasoning=reasoning,
+        success=success,
+        invalid=invalid,
+        invalid_reason=invalid_reason,
+        latency=usage.latency,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        total_cost=usage.total_cost,
+    )
+
+
 @record_game
 def run_game(date: datetime.date, model='openai/gpt-4.1', force: bool = False) -> GameMetadata:
     start_run(date, model, force=force)
     game = Game.load(date)
-    # Override with custom chat class if needed
     chat = AIChat(
         model=model,
         system_prompt=SYSTEM_PROMPT,
@@ -86,7 +123,7 @@ def run_game(date: datetime.date, model='openai/gpt-4.1', force: bool = False) -
             "type": "object",
             "properties": {
                 "guess": {"type": "array", "items": {"type": "string"}, "description": "The four words or phrases you think make up a group."},
-                "reasoning": {"type": "string", "decsription": "Why the four words or phrases form a group."},
+                "reasoning": {"type": "string", "description": "Why the four words or phrases form a group."},
             },
             "required": ["guess", "reasoning"],
         }
@@ -102,32 +139,41 @@ def run_game(date: datetime.date, model='openai/gpt-4.1', force: bool = False) -
         content, usage = chat.send(body)
         metadata.add_usage(usage)
 
-        guess = None
         try:
-            guess = json.loads(content)
-            guess = guess | usage.to_dict()
-
-            result = game.check_guess(guess['guess'])
-            metadata.reset_guess_error()
-            guess['success'] = result is not None
-            guess['invalid'] = False
-        except InvalidGuessError as err:
-            metadata.add_invalid_guess(err)
-            guess['success'] = False
-            guess['invalid'] = True
-            guess['invalid_reason'] = str(err)
+            words, reasoning = _parse_llm_guess(content)
+            try:
+                result = game.check_guess(words)
+                metadata.reset_guess_error()
+                entry = _build_guess_entry(
+                    usage,
+                    guess=words,
+                    reasoning=reasoning,
+                    success=result is not None,
+                    invalid=False,
+                )
+            except InvalidGuessError as err:
+                metadata.add_invalid_guess(err)
+                entry = _build_guess_entry(
+                    usage,
+                    guess=words,
+                    reasoning=reasoning,
+                    success=False,
+                    invalid=True,
+                    invalid_reason=str(err),
+                )
         except (json.JSONDecodeError, TypeError) as err:
             error_count += 1
             if error_count > 3:
-                raise LLMResponseError(err)
-            # Always include guess/reasoning so site prerender and logs stay well-formed.
-            guess = usage.to_dict()
-            guess["guess"] = []
-            guess["reasoning"] = ""
-            guess["success"] = False
-            guess["invalid"] = True
-            guess["invalid_reason"] = str(err)
+                raise LLMResponseError(err) from err
             metadata.add_invalid_guess(err)
+            entry = _build_guess_entry(
+                usage,
+                guess=[],
+                reasoning="",
+                success=False,
+                invalid=True,
+                invalid_reason=str(err),
+            )
             event(
                 "Unable to parse LLM response",
                 model=model,
@@ -138,7 +184,7 @@ def run_game(date: datetime.date, model='openai/gpt-4.1', force: bool = False) -
                 error_message=str(err),
             )
 
-        log_guess(date, model, guess)
+        log_guess(date, model, entry)
 
     metadata.outcome = "solved" if game.is_solved() else "lost"
     metadata.solved_groups = len(game.solved_groups())
