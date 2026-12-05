@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from llm_connections import log as game_log
 from llm_connections.applog import event
 from llm_connections.telemetry import (
     capture_models_config_failure,
@@ -20,8 +21,6 @@ MAX_SUITE_SIZE = 15
 
 
 def models_path() -> Path:
-    from llm_connections import log as game_log
-
     data_dir = os.environ.get("DATA_DIR")
     if data_dir:
         return Path(data_dir) / MODELS_FILE
@@ -29,8 +28,6 @@ def models_path() -> Path:
 
 
 def games_log_path() -> Path:
-    from llm_connections import log as game_log
-
     data_dir = os.environ.get("DATA_DIR")
     if data_dir:
         return Path(data_dir) / "games.json"
@@ -39,6 +36,7 @@ def games_log_path() -> Path:
 
 def resolve_suite(explicit: list[str] | None = None) -> list[str]:
     """Return the active suite: CLI override, models.json, or MODELS."""
+    # Deferred: backfill imports this module.
     from llm_connections.backfill import MODELS
 
     if explicit is not None:
@@ -156,18 +154,13 @@ def _parse_models_file(data: Any) -> list[str]:
         if not isinstance(entry, dict):
             raise TypeError(f"{MODELS_FILE} models[{i}] must be an object")
         model_id = entry.get("id")
-        if not isinstance(model_id, str):
-            raise TypeError(f"{MODELS_FILE} models[{i}].id must be a string")
-        if not model_id.strip():
+        if not isinstance(model_id, str) or not model_id.strip():
             raise ValueError(f"{MODELS_FILE} models[{i}].id must be a non-empty string")
         model_id = model_id.strip()
         if "/" not in model_id:
             raise ValueError(
                 f"{MODELS_FILE} models[{i}].id must be vendor/name, got {model_id!r}"
             )
-        note = entry.get("note")
-        if note is not None and not isinstance(note, str):
-            raise TypeError(f"{MODELS_FILE} models[{i}].note must be a string when set")
         if model_id in seen:
             raise ValueError(f"{MODELS_FILE} has duplicate id {model_id!r}")
         seen.add(model_id)

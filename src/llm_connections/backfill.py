@@ -14,8 +14,7 @@ from llm_connections.telemetry import capture_run_failure
 DEFAULT_START = date(2026, 8, 15)
 DEFAULT_END = date(2026, 9, 4)
 
-# Fallback suite when models.json is missing/invalid (or DATA_BUCKET unset).
-# Live edits: gs://$DATA_BUCKET/models.json — see DEPLOY.md.
+# Fallback when models.json is missing/invalid (see DEPLOY.md).
 MODELS: list[str] = [
     # OpenAI
     # "openai/gpt-4.1-nano",
@@ -23,33 +22,34 @@ MODELS: list[str] = [
     "openai/gpt-4.1",
     "openai/gpt-5.6-luna",
     "openai/gpt-5.6-sol",
-    # Skip gpt-6.2-sol ($2/$10 per 1M) and gpt-6.2-astra until priced in-suite.
+    # "openai/gpt-6.2-sol",  # expensive until priced in-suite
+    # "openai/gpt-6.2-astra",
 
-    # Anthropic — haiku/sonnet 5.5 passed 2026-12-02 cost probes (~$0.003 / ~$0.014).
+    # Anthropic
     "anthropic/claude-haiku-5.5",
     "anthropic/claude-sonnet-5.5",
     # "anthropic/claude-opus-5.5",
 
-    # Google — no Gemini 4 flash; gemini-flash-latest is still gemini-3.8-flash.
+    # Google
     "google/gemini-3.5-flash-lite",
     "google/gemini-3.7-flash",
     "google/gemini-3.8-flash",
-    # Skip gemini-4-neon ($3/$15 per 1M) until priced in-suite.
+    # "google/gemini-4-neon",  # expensive until priced in-suite
 
-    # Z.ai — glm-5.3 retired (expensive/slow); skip flashx (~2.5× flash token price).
+    # Z.ai
     "z-ai/glm-5.3-flash",
-    # "z-ai/glm-5.3",
+    # "z-ai/glm-5.3",  # retired — expensive/slow
     # "z-ai/glm-5.3-flashx",
 
-    # DeepSeek — v4.1-flash-1017 passed probe (~$0.006, ~37s); old 0731 was ~335s.
+    # DeepSeek
     "deepseek/deepseek-v4.1-flash-1017",
-    # "deepseek/deepseek-v4-flash-0731",
+    # "deepseek/deepseek-v4-flash-0731",  # EXTREMELY SLOW
 
-    # xAI — grok-4.7 passed probe (~$0.024).
+    # xAI
     "x-ai/grok-4.7",
     # "x-ai/grok-4.3",
 
-    # Qwen — qwen3.8-flash ~933s/game; qwen4-max too expensive ($1.425/$4.275 per 1M).
+    # Qwen — too slow / too expensive for suite
     # "qwen/qwen3.8-flash",
     # "qwen/qwen4-max",
 ]
@@ -62,7 +62,6 @@ MODELS: list[str] = [
 # DeepSeek: deepseek-v4.1-flash-1017 → deepseek-v4.1-flash → deepseek-v4-pro
 # xAI: grok-4.3 → grok-4.7
 # Qwen: out of suite (flash too slow; max too expensive)
-
 
 
 def run_backfill(

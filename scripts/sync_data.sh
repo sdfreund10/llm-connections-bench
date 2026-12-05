@@ -40,9 +40,7 @@ object_uri() {
 
 mkdir -p "$DATA_DIR"
 
-# games.json and connections.json are always synced both ways.
 PUSH_FILES=(games.json connections.json)
-# models.json is pulled best-effort and never pushed (avoids overwriting live edits).
 PULL_ONLY_FILES=(models.json)
 
 case "$CMD" in

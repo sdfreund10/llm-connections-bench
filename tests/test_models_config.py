@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from llm_connections import applog
+from llm_connections import applog, telemetry
 from llm_connections.backfill import MODELS
 from llm_connections.models_config import (
     average_cost_by_model,
@@ -199,8 +199,6 @@ class TestExampleFile:
 
 class TestTelemetryHelpers:
     def test_capture_models_config_failure(self, monkeypatch):
-        from llm_connections import telemetry
-
         monkeypatch.setenv("SENTRY_DSN", "https://key@example.com/1")
         scope = MagicMock()
         scope.__enter__ = MagicMock(return_value=scope)
@@ -217,8 +215,6 @@ class TestTelemetryHelpers:
         )
 
     def test_capture_suite_budget_warning(self, monkeypatch):
-        from llm_connections import telemetry
-
         monkeypatch.setenv("SENTRY_DSN", "https://key@example.com/1")
         scope = MagicMock()
         scope.__enter__ = MagicMock(return_value=scope)
